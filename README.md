@@ -26,25 +26,34 @@ This is what comes in the TRMNL 7.5" DIY kit. Other boards will need the pins in
 
 ## Install
 
-1. Install [CircuitPython](https://circuitpython.org/board/seeed_xiao_esp32_s3_sense/)
-   10.x for the XIAO ESP32-S3 Sense.
-2. Copy `settings.toml.example` to `settings.toml` and put in your Wi-Fi details
-   and time zone. It starts with the
-   [example sheet](https://docs.google.com/spreadsheets/d/1CHYAH7-oLvA7nURuIe3Qu4G9JAj_ZnEuounN6fw0hLM/edit), which has a
-   tab for every template.
-3. To show your own words, open the example, choose File > Make a copy, and edit
-   the copy. Share it so that anyone with the link can view it, and put its link
-   in `SHEET_ID`. Anyone with the link can read every tab, so keep private things
-   out of it. A tab's headings choose its [template](docs/templates.md).
-4. Copy everything to the `CIRCUITPY` drive except `sim`, `docs`, `README.md`,
-   `LICENSE`, `THIRD_PARTY.md`, `CLAUDE.md`, `.github` and `settings.toml.example`. Copy `boot.py` last.
+Download the zip from the
+[latest release](https://github.com/Soyokaze-42/wisdom-display/releases/latest)
+and follow `INSTALL.txt` inside it. In short: install
+[CircuitPython](https://circuitpython.org/board/seeed_xiao_esp32_s3_sense/) 10.x
+for the XIAO ESP32-S3 Sense, copy the files to its drive, press Reset, and set the
+Wi-Fi and time zone from your phone.
 
-To wake about a second faster, compile the program first and copy what is in
-`build` instead: `sim/build.py` says how.
+It starts with the
+[example sheet](https://docs.google.com/spreadsheets/d/1CHYAH7-oLvA7nURuIe3Qu4G9JAj_ZnEuounN6fw0hLM/edit),
+which has a tab for every template. To show your own words, open the example,
+choose File > Make a copy, and edit the copy. Share it so that anyone with the
+link can view it, and put its link in `SHEET_ID`. Anyone with the link can read
+every tab, so keep private things out of it. A tab's headings choose its
+[template](docs/templates.md).
 
 After that the board owns its own drive, and the computer sees it as read only.
 Hold the two buttons farthest from reset while pressing reset to change files
 again. The first download takes about four minutes for 900 rows.
+
+### From the source
+
+Copy `settings.toml.example` to `settings.toml` and put in your Wi-Fi details and
+time zone. Then copy everything to the `CIRCUITPY` drive except `sim`, `docs`,
+`README.md`, `LICENSE`, `THIRD_PARTY.md`, `CLAUDE.md`, `.github` and
+`settings.toml.example`. Copy `boot.py` last.
+
+To wake about a second faster, compile the program first and copy what is in
+`build` instead: `sim/build.py` says how.
 
 ## Development
 

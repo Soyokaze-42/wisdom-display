@@ -1,0 +1,44 @@
+name: Release
+
+# Push a tag such as v1.0.0 to test, build and publish that version.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      # Must match the CircuitPython version that lib/ is compiled for.
+      MPY_CROSS: mpy-cross-linux-amd64-10.0.3.static
+      MPY_CROSS_SHA256: d3de71a870a6ed924ea002c2588d1adddd763ba8d7b73dded211b10d5aa1c1a0
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Get the compiler
+        run: |
+          curl -fsSL --retry 3 -o sim/mpy-cross "https://adafruit-circuit-python.s3.amazonaws.com/bin/mpy-cross/linux-amd64/$MPY_CROSS"
+          echo "$MPY_CROSS_SHA256  sim/mpy-cross" | sha256sum --check
+          chmod +x sim/mpy-cross
+      - name: Build the zip
+        run: python sim/release.py "$TAG"
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "sim/out/wisdom-display-$TAG.zip" --verify-tag \
+            --title "Wisdom Display $TAG" --generate-notes \
+            --notes "Download **wisdom-display-$TAG.zip** below and follow INSTALL.txt inside it. It needs CircuitPython 10.x."

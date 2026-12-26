@@ -144,6 +144,9 @@ changing the sheet, since the restart is what fetches it.
   than raising.
 
 GitHub runs every `sim/test_*.py` on each push and pull request (`.github/workflows/tests.yml`).
+Pushing a tag such as `v1.0.0` to the public repository also builds the zip people
+install from, with `sim/release.py`, and publishes it (`release.yml`). That workflow
+pins `mpy-cross` by version and checksum: change both along with `lib/`.
 
 `sim/test_sync.py` checks the download against a fake network, and
 `sim/test_cards.py` the shuffle, warnings and `Problem`, and

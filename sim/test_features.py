@@ -282,6 +282,80 @@ buttons.keys.queue.append((2, False))
 check("until let go", buttons.still_held(mod.KEEP, 0.2), False)
 Keys.at_start = ()
 
+# --- the how-to guide ---------------------------------------------------------
+shown_cards = []
+mod.show_card = lambda card, thorough=False: shown_cards.append(card)
+setups = []
+real_setup, mod.run_setup = mod.run_setup, lambda buttons: setups.append(1)
+number = {name: index for index, (name, _) in enumerate(mod.BUTTONS)}
+
+
+def run(button=None, cold=False, held=False):
+    """Do one wake's draw. Returns the guide page shown, "card" or "setup"."""
+    Keys.at_start = [(number[button], True)] if held else ()
+    before = len(setups)
+    mod.draw(button, cold, mod.Buttons())
+    Keys.at_start = ()
+    mod.STATE.__init__() # each press on battery is a separate wake
+    if len(setups) > before:
+        return "setup"
+    card = shown_cards[-1]
+    if type(card).__name__ != "Guide":
+        return "card"
+    return [part.text for part in card.g if " of " in getattr(part, "text", "")][0][0]
+
+
+pages = len(mod.templates.GUIDE)
+check("State has room for every page", mod.GUIDE_OPEN + pages - 1 <= 7, True)
+at(2026, 6, 1, 9)
+check("no guide on an ordinary wake", run(), "card")
+before = state.current()
+state.held, state.held_since, state.presses, state.guide = True, mod.utc_now(), 5, mod.GUIDE_NEW
+state.save()
+check("opens on first boot", run(cold=True), "1")
+check("Back stops at the first page", run(mod.BACK), "1")
+check("Forward and Back turn pages", [run(b) for b in (mod.NEW, mod.NEW, mod.BACK)],
+      ["2", "3", "2"])
+at(2026, 6, 2, 0)
+check("midnight leaves it open", run(), "2")
+at(2026, 6, 1, 9)
+check("Keep closes it", run(mod.KEEP), "card")
+check("onto the card it covered, still held", (state.current(), state.held), (before, True))
+check("not on later boots", run(cold=True), "card")
+check("a short press is a new card", (run(mod.NEW), state.current() != before), ("card", True))
+before = state.current()
+check("holding Forward opens it", run(mod.NEW, held=True), "1")
+check("Forward goes through and out", [run(mod.NEW) for _ in range(pages)],
+      [str(n) for n in range(2, pages + 1)] + ["card"])
+check("back at the same card", state.current(), before)
+run(mod.NEW, held=True)
+check("the next card's time closes it", (run(), state.current() != before, state.guide),
+      ("card", True, mod.GUIDE_CLOSED))
+run(mod.NEW, held=True)
+check("a reset closes it", run(cold=True), "card")
+run(mod.NEW, held=True)
+check("holding Keep opens the settings from it", (run(mod.KEEP, held=True), state.guide),
+      ("setup", mod.GUIDE_CLOSED))
+network = os.environ.pop("CIRCUITPY_WIFI_SSID")
+state.guide = mod.GUIDE_NEW
+state.save()
+check("before the settings when there is no network", run(cold=True), "1")
+check("then on to them", run(mod.KEEP), "setup")
+check("and straight there next time", run(cold=True), "setup")
+os.environ["CIRCUITPY_WIFI_SSID"] = network
+state.history = []
+state.guide = mod.GUIDE_OPEN
+state.save()
+check("closed with nothing under it, a new card", (run(mod.KEEP), len(state.history)), ("card", 1))
+state.presses, state.held, state.revealed = 7, True, True
+state.guide = mod.GUIDE_OPEN + pages - 1
+state.save()
+check("it all survives sleep", [getattr(mod.State(), name) for name in
+      ("presses", "held", "revealed", "guide")], [7, True, True, mod.GUIDE_OPEN + pages - 1])
+state.presses, state.held, state.revealed, state.guide = 0, False, False, mod.GUIDE_CLOSED
+state.save()
+mod.run_setup = real_setup
+
 # --- quick or thorough --------------------------------------------------------
 shows = []
 mod.show_card = lambda card, thorough=False: shows.append(thorough)

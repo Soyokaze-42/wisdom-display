@@ -8,13 +8,13 @@ The date is left out until the clock has been set over Wi-Fi.
 
 ## Buttons
 
-There are three buttons besides reset.
+In order, the controls are the power switch, Reset, Keep, Back and Forward.
 
 | Button | Press | Hold for five seconds |
 |---|---|---|
-| Farthest from reset | Forward: a new card, or if you have gone back, the next one towards the newest | |
-| Middle | Back: the previous card; press again to go further back, through the last eight cards | |
-| Next to reset | Shows the answer to a question. On any other card, or once the answer is showing, holds the card in place | Opens the settings page |
+| Forward, farthest from reset | A new card, or if you have gone back, the next one towards the newest | Opens the [guide](#the-guide) |
+| Back, in the middle | The previous card; press again to go further back, through the last eight cards | |
+| Keep, next to reset | Shows the answer to a question. On any other card, or once the answer is showing, holds the card in place | Opens the settings page |
 
 A held card says "Held" at the bottom left. It stays for a day, changing at the
 first scheduled refresh after that, or until any button is pressed. Pressing the
@@ -26,10 +26,26 @@ meanwhile takes effect when it finishes. If you press several times during one
 redraw, only the last counts. Reset is
 not needed in normal use; it restarts the display and downloads the sheet again.
 
+The power switch cuts the battery off. The panel keeps showing its last card,
+because it only needs power to change.
+
+## The guide
+
+The display explains itself the first time it starts, and whenever you hold
+Forward for five seconds. Forward and Back turn the pages, and Keep, or Forward
+on the last page, closes it and brings back the card that was showing. If you
+leave it open, the next new card replaces it.
+
+![Page 1](guide1.png)
+![Page 2](guide2.png)
+![Page 3](guide3.png)
+![Page 4](guide4.png)
+![Page 5](guide5.png)
+
 ## Settings from a phone
 
 Hold the button next to reset for five seconds. A board with no Wi-Fi network set opens
-this by itself.
+this by itself, after the guide the first time.
 
 ![Setup screen](setup.png)
 

@@ -93,6 +93,19 @@ for name, sample in SAMPLES.items():
                 check(f"{name}, {kind}, {family[0]} inside the border {box}", inside, True)
         templates.FAMILIES = every
 
+# --- the guide ---------------------------------------------------------------
+manual = (PROJECT / "docs/using.md").read_text()
+for page, (title, *points) in enumerate(templates.GUIDE):
+    group = templates.Guide(page).g
+    box = measure_content(group)
+    check(f"guide page {page + 1} inside the border {box}", box[0] >= 26 and box[2] <= 774
+          and box[1] >= 20 and box[3] <= HEIGHT - mod.borders.MARGIN, True)
+    text = " ".join(part.text for part in group if hasattr(part, "text"))
+    check(f"guide page {page + 1} is complete", [word for point in points
+          for word in point.split() if word not in text.split()], [])
+    check(f"guide page {page + 1} pictured", f"(guide{page + 1}.png)" in manual
+          and (PROJECT / f"docs/guide{page + 1}.png").exists(), True)
+
 # --- the documentation -------------------------------------------------------
 page = (PROJECT / "docs/templates.md").read_text()
 for template in templates.TEMPLATES:

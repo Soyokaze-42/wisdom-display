@@ -49,6 +49,9 @@ STATE_MAGIC = b"S1"
 STATE_HEAD = "<2sBBBBBBII" # see State; the last two are trouble and held_since
 STATE_ENTRY = "<IHH" # source key, row, random seed
 HISTORY_SIZE = 8
+# State.guide: not shown yet, closed, or open at its first page, the next page
+# being one more. It has three bits.
+GUIDE_NEW, GUIDE_CLOSED, GUIDE_OPEN = 0, 1, 2
 DECK_BASE = (STAMP_SIZE + struct.calcsize(STATE_HEAD)
              + HISTORY_SIZE * struct.calcsize(STATE_ENTRY))
 DECK_MAGIC = b"D2"
@@ -195,7 +198,8 @@ class State():
         revealed: Whether the current card's answer is showing.
         back: How far back in history the current card is.
         trouble: What stopped the last sync: 0, NO_WIFI, NO_SHEET or a tab's key.
-        presses: Button presses drawn since a thorough refresh.
+        presses: Button presses drawn since a thorough refresh, at most 7.
+        guide: Where the how-to guide has got to; see GUIDE_NEW.
         history: The latest cards, newest first, as (source key, row, seed).
             The seed makes a redrawn card pick the same font and border.
     """
@@ -203,6 +207,7 @@ class State():
     def __init__(self):
         self.failures = self.skip = self.crashes = self.back = self.trouble = 0
         self.presses = 0
+        self.guide = GUIDE_NEW
         self.held_since = 0
         self.held = self.revealed = False
         self.history = []
@@ -212,7 +217,7 @@ class State():
         if magic != STATE_MAGIC or count > HISTORY_SIZE:
             return
         self.failures, self.skip, self.crashes = failures, skip, crashes
-        self.presses = flags >> 2
+        self.presses, self.guide = flags >> 2 & 7, flags >> 5
         self.held, self.revealed = bool(flags & 1), bool(flags & 2)
         self.back, self.trouble, self.held_since = back, trouble, held_since
         size = struct.calcsize(STATE_ENTRY)
@@ -224,8 +229,8 @@ class State():
     def save(self):
         """Write it back, if anything changed."""
         blob = struct.pack(STATE_HEAD, STATE_MAGIC, self.failures, self.skip,
-                           self.crashes, self.held + 2 * self.revealed + 4 * self.presses, self.back,
-                           len(self.history), self.trouble, self.held_since)
+                           self.crashes, self.held + 2 * self.revealed + 4 * self.presses
+                           + 32 * self.guide, self.back, len(self.history), self.trouble, self.held_since)
         for entry in self.history:
             blob += struct.pack(STATE_ENTRY, *entry)
         if bytes(microcontroller.nvm[STAMP_SIZE:STAMP_SIZE + len(blob)]) != blob:
@@ -1571,15 +1576,75 @@ def wait_on_usb(deadline, buttons):
         time.sleep(0.05)
     return None
 
+def turn_guide(button, cold, buttons):
+    """Open, turn or close the how-to guide.
+
+    It opens by itself the first time the board ever starts, and when NEW is
+    held. The page is kept in STATE, so the board can sleep while it is read.
+
+    Args:
+        button: As for build_card().
+        cold: As for build_card().
+        buttons: The Buttons to watch.
+
+    Returns:
+        The index of the page to show, or None if the guide is not open.
+    """
+    page = STATE.guide - GUIDE_OPEN
+    if button == NEW and buttons.still_held(NEW, 3):
+        page = 0
+    elif cold:
+        page = 0 if STATE.guide == GUIDE_NEW else -1
+    elif page < 0:
+        return None
+    elif button == NEW:
+        page += 1
+    elif button == BACK:
+        page = max(page - 1, 0)
+    elif button or not only_date_due():
+        page = -1 # closed, or left open until the next card was due
+    if not 0 <= page < len(templates.GUIDE):
+        STATE.guide = GUIDE_CLOSED
+        return None
+    STATE.guide = GUIDE_OPEN + page
+    return page
+
+def card_under_guide():
+    """Bring back the card the guide covered, or None if a new one is needed."""
+    current = STATE.current()
+    if not current or not card_day():
+        return None # nothing yet, or no clock, which a sync will set
+    try:
+        return lay_out(current, STATE.revealed)
+    except (NoRows, OSError):
+        return None
+
 def draw(button, cold, buttons):
-    """Do one run's work: the settings page if asked for, then the card."""
-    unset = cold and not os.getenv("CIRCUITPY_WIFI_SSID")
-    if unset or (button == KEEP and buttons.still_held(KEEP, 3)):
+    """Do one run's work: the guide or settings page if asked for, or the card."""
+    page = card = None
+    setup = button == KEEP and buttons.still_held(KEEP, 3)
+    if setup:
+        STATE.guide = GUIDE_CLOSED
+    else:
+        reading = STATE.guide >= GUIDE_OPEN
+        page = turn_guide(button, cold, buttons)
+        closed = reading and page is None and button
+        # With no network there are no cards to go to, only the settings.
+        setup = page is None and (cold or closed) and not os.getenv("CIRCUITPY_WIFI_SSID")
+        if closed and not setup:
+            card = card_under_guide()
+            if not card:
+                seed_random()
+                button = None # that press was for the guide
+    if setup:
         run_setup(buttons)
         button = None
         cold = False
     try:
-        card = build_card(button, cold)
+        if page is not None:
+            card = templates.Guide(page)
+        elif not card:
+            card = build_card(button, cold)
         if card:
             # Quick refreshes leave ghosting. Midnight's clears it, when the
             # flashing is least likely to bother anyone, and so does every

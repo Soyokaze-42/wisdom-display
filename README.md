@@ -13,6 +13,7 @@ in between, so it runs on a battery.
 - **Three buttons** to go forward, back, or hold a card. See
   [using the display](docs/using.md).
 - **Setup from a phone** by QR code.
+- **A built-in guide** on first start, or when Forward is held.
 
 ## Hardware
 

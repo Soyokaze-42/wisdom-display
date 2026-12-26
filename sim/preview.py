@@ -500,6 +500,9 @@ def document_templates(mod):
     mod.clock.datetime = time.gmtime(calendar.timegm((2026, 6, 1, 15, 0, 0)))
     setup = mod.templates.Setup("Display-7A3F", "4815162342", "192.168.4.1")
     rasterize(setup.g)[0].convert("1").save(PROJECT / "docs" / "setup.png", optimize=True)
+    for page in range(len(mod.templates.GUIDE)):
+        rasterize(mod.templates.Guide(page).g)[0].convert("1").save(
+            PROJECT / "docs" / f"guide{page + 1}.png", optimize=True)
     for name, row in SAMPLES.items():
         random.seed(3) # the greeting on Passage
         card = mod.templates.build(row, mod.greetings, lambda x, bottom: [],

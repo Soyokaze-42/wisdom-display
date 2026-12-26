@@ -310,10 +310,15 @@ class Flow():
     indent = 34 # of a bulleted block
     notice_height = 26
     header_gap = 40 # least room between a title and the date
+    families = None # to choose from, if not all of FAMILIES
 
     def blocks(self, row):
         """List the Blocks for a row, top to bottom."""
         raise NotImplementedError
+
+    def frame(self):
+        """Build the border."""
+        return borders.random_border(WIDTH, HEIGHT)
 
     def wrap(self, block, font):
         """Break a block's text into lines that fit across the card."""
@@ -332,7 +337,7 @@ class Flow():
 
     def __init__(self, row, greetings, notices, dates=()):
         self.g = displayio.Group()
-        self.g.append(borders.random_border(WIDTH, HEIGHT))
+        self.g.append(self.frame())
         floor = HEIGHT - borders.MARGIN - 5
         for notice in notices(self.left, floor):
             self.g.append(notice)
@@ -341,7 +346,7 @@ class Flow():
         date = "".join(dates[:1]) # there is always width for the longest
 
         blocks = [block for block in self.blocks(row) if block.text.strip()]
-        family, line_spacing = choice(FAMILIES)
+        family, line_spacing = choice(self.families or FAMILIES)
         for font_path in faces(family):
             gc.collect() # a rejected face is dead; reclaim it
             font = load_face(font_path, [date] + [block.text + block.bullet for block in blocks])
@@ -551,6 +556,113 @@ class Problem():
         self.g.append(text_area)
 
 
+def qr_code(data, box):
+    """Draw a QR code.
+
+    Args:
+        data: The bytes to encode.
+        box: The most its sides may measure, in pixels.
+
+    Returns:
+        A displayio.Group to position, and the length of its sides.
+    """
+    import adafruit_miniqr # only ever needed by Setup and Guide
+
+    code = adafruit_miniqr.QRCode(error_correct=adafruit_miniqr.L)
+    code.add_data(data)
+    code.make()
+    size = code.matrix.width
+    bitmap = displayio.Bitmap(size, size, 2)
+    for y in range(size):
+        for x in range(size):
+            if code.matrix[x, y]:
+                bitmap[x, y] = 1
+    scale = box // size
+    holder = displayio.Group(scale=scale)
+    holder.append(displayio.TileGrid(bitmap, pixel_shader=borders.palette()))
+    return holder, size * scale
+
+
+PROJECT_URL = "https://github.com/Soyokaze-42/wisdom-display"
+
+# The pages of the guide: a title, then the points under it. State has room to
+# remember six pages.
+GUIDE = (
+    ("Finding the buttons",
+     "Start at the power switch. The buttons after it are Reset, Keep, Back and "
+     "Forward, in that order.",
+     "Press Forward, the last button, for the next page.",
+     "Press Back for the page before.",
+     "Press Keep to leave this guide.",
+     "The screen takes about five seconds to change."),
+    ("Everyday use",
+     "New cards appear on a schedule during the day.",
+     "To see another card now, press Forward.",
+     "To return to an earlier card, press Back.",
+     "To keep a card for a day, press Keep. Press it again to let the card go.",
+     "To see the answer to a riddle, press Keep."),
+    ("Settings and Wi-Fi",
+     "To open the settings, hold Keep for five seconds. Then follow the steps on "
+     "the screen.",
+     "You will use your phone to set the Wi-Fi, time zone and cards.",
+     "To read this guide again, hold Forward for five seconds."),
+    ("Power and charging",
+     "If a battery symbol appears on a card, charge the display with a USB cable.",
+     "When the power is off, the last card stays on the screen. This is normal.",
+     "If the display seems stuck, press Reset. It will restart and download your "
+     "cards again."),
+    ("Using your own cards",
+     "To use your own Google Sheet, put its link in the settings.",
+     "New rows appear within a week. To get them now, press Reset.",
+     "The first cards take a few minutes.",
+     "Scan this code for more help."),
+)
+
+
+class Guide(Flow):
+    """A page of GUIDE, on how to use the display. Not for sheets."""
+
+    titled = True
+    families = (("bookplain", dict(FAMILIES)["bookplain"]),)
+    code_box = 190 # the QR code's side at most, on the last page
+
+    def __init__(self, page):
+        self.first, self.last = page == 0, page == len(GUIDE) - 1
+        super().__init__(GUIDE[page], None, self.footer,
+                         (f"{page + 1} of {len(GUIDE)}",))
+        if self.last:
+            code, side = qr_code(PROJECT_URL.encode(), self.code_box)
+            code.x = self.left + self.width - side
+            code.y = (HEIGHT - side) // 2 + 10
+            self.g.append(code)
+
+    def frame(self):
+        return borders.single(borders.palette(), WIDTH, HEIGHT)
+
+    def footer(self, x, bottom):
+        """Say what the buttons do here, where a card has its warnings."""
+        text = "     ".join(["Forward: finish" if self.last else "Forward: next page"]
+                            + ([] if self.first else ["Back: previous page"])
+                            + ["Keep: close"])
+        area = label.Label(bitmap_font.load_font("/fonts/vollkorn/vollkorn16.pcf"), text=text)
+        area.anchor_point = (0.0, 1.0)
+        area.anchored_position = (x, bottom)
+        return [area]
+
+    def wrap(self, block, font):
+        width = self.width
+        if self.last and block.bullet:
+            self.width -= self.code_box + 20 # beside the code
+        lines = super().wrap(block, font)
+        self.width = width
+        return lines
+
+    def blocks(self, row):
+        return [Block(row[0])] + [
+            Block(point, bullet="\u2022", gap=0.3 if index else 0.7, rule=not index)
+            for index, point in enumerate(row[1:])]
+
+
 class Setup():
     """How to reach the board's own network and settings page. Not for sheets."""
 
@@ -559,25 +671,14 @@ class Setup():
     code_box = 300 # the QR code's side at most
 
     def __init__(self, network, password, address):
-        import adafruit_miniqr # only ever needed here
-
         font = bitmap_font.load_font("/fonts/bookplain/bookplain22.pcf")
         self.g = displayio.Group()
         self.g.append(borders.single(borders.palette(), WIDTH, HEIGHT))
 
-        code = adafruit_miniqr.QRCode(error_correct=adafruit_miniqr.L)
-        code.add_data(f"WIFI:T:WPA;S:{network};P:{password};;".encode())
-        code.make()
-        size = code.matrix.width
-        bitmap = displayio.Bitmap(size, size, 2)
-        for y in range(size):
-            for x in range(size):
-                if code.matrix[x, y]:
-                    bitmap[x, y] = 1
-        scale = self.code_box // size
-        holder = displayio.Group(scale=scale, x=WIDTH - self.left - size * scale,
-                                 y=(HEIGHT - size * scale) // 2)
-        holder.append(displayio.TileGrid(bitmap, pixel_shader=borders.palette()))
+        holder, side = qr_code(f"WIFI:T:WPA;S:{network};P:{password};;".encode(),
+                               self.code_box)
+        holder.x = WIDTH - self.left - side
+        holder.y = (HEIGHT - side) // 2
         self.g.append(holder)
 
         width = holder.x - self.left - 30

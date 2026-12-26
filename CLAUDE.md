@@ -106,6 +106,10 @@ Changing timezone is a `settings.toml` edit and changing the schedule is `REFRES
 - One run draws many cards on USB, so everything opened for a draw has to be closed: use `show_card()`, not `CardDisplay` directly.
 - `Buttons` queues presses from the background, so one made during a redraw is acted on after it; only the latest counts. It owns the button pins until `close()`, which has to come before the wake alarms are set.
 - On USB the board never really sleeps, so `wait_on_usb()` watches the buttons there and the main loop goes round again. On battery each press is a wake.
+- `turn_guide()` runs the how-to pages, `templates.GUIDE`, on the first cold boot and
+  when `NEW` is held. The page is in `STATE.guide`, three bits of the flags byte, so
+  the board sleeps while it is read; six pages at most. The first boot shows it before
+  any sync, so the sync comes when it closes. Its last page links to `PROJECT_URL`.
 - A failed sync waits `STATE.skip` wakes, doubling up to `MAX_SKIP`. It counts wakes because the clock may be lost.
 - `Date` cells are parsed at sync into `/dates.tsv`, since reading 900 rows on each wake would be slow. `draw_from_deck()` is told to leave those rows out.
 - `portal.py` serves the settings page. `handle()` is pure and tested on the host. The page is plain HTTP and carries the home Wi-Fi password, so the network must stay WPA2 with a random password, and stored passwords must never be put in the page.

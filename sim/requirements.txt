@@ -1,0 +1,5 @@
+adafruit-circuitpython-display-text
+adafruit-circuitpython-bitmap_font
+adafruit-blinka-displayio
+Pillow
+adafruit-circuitpython-miniqr

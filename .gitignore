@@ -1,0 +1,22 @@
+# Host-side tooling. Never copied to the device.
+sim/.venv/
+sim/out/
+sim/mpy-cross
+build/
+__pycache__/
+
+# Written by the board at boot.
+boot_out.txt
+
+# Cached Google Sheet rows, downloaded at runtime.
+/data/
+/secret_messages/
+/counts.tsv
+
+# Holds WiFi credentials. Copy settings.toml.example and fill it in.
+settings.toml
+
+.DS_Store
+
+# Claude Code per-user settings.
+.claude/settings.local.json

@@ -1,0 +1,24 @@
+CIRCUITPY_WIFI_SSID = "your-network-name"
+CIRCUITPY_WIFI_PASSWORD = "your-network-password"
+
+# Hours from UTC in standard (winter) time. -6 is US Central, -5 Eastern,
+# -7 Mountain, -8 Pacific, 0 UK, 1 Central Europe.
+TZ_OFFSET = -6
+
+# "US" for the United States daylight saving rule (second Sunday in March to
+# first Sunday in November), or "none" to stay on standard time all year, as
+# Arizona, Hawaii and most of the world outside Europe and North America do.
+# The rule is computed in wisdom.py rather than tabulated, so it does not expire.
+TZ_DST_RULE = "US"
+
+# The Google Sheet to read, as its link or the id from it. It must be viewable
+# by anyone with the link. This is the project's example: to change what it says,
+# open it, choose File > Make a copy, share the copy and put its link here.
+SHEET_ID = "https://docs.google.com/spreadsheets/d/1CHYAH7-oLvA7nURuIe3Qu4G9JAj_ZnEuounN6fw0hLM/edit"
+
+# The tabs to draw from, as many as you like, each with a weight: these add
+# up to 100, so a secret message is drawn on one refresh in 100. A weight of 0 turns a tab off, and it is
+# then not downloaded. Tab:5@17-21 limits a tab to cards drawn from 17:00 until
+# 21:00. Names cannot contain commas. The headings in a tab's first
+# row choose its layout; docs/templates.md shows them all.
+SHEETS = "Wisdom Passages:51, Quotes:10, Words:10, Riddles:10, Lists:5, Articles:5, Numbers:5, Garden:2, Special Days:1, Secret Messages:1"

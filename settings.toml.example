@@ -2,12 +2,16 @@ CIRCUITPY_WIFI_SSID = "your-network-name"
 CIRCUITPY_WIFI_PASSWORD = "your-network-password"
 
 # Hours from UTC in standard (winter) time. -6 is US Central, -5 Eastern,
-# -7 Mountain, -8 Pacific, 0 UK, 1 Central Europe.
+# -7 Mountain, -8 Pacific, 0 UK, 1 Central Europe. Put part hours in quotes:
+# "5:30" is India and "9:30" is Adelaide.
 TZ_OFFSET = -6
 
-# "US" for the United States daylight saving rule (second Sunday in March to
-# first Sunday in November), or "none" to stay on standard time all year, as
-# Arizona, Hawaii and most of the world outside Europe and North America do.
+# The daylight saving rule:
+#   "US"    United States and Canada, second Sunday in March to first in November
+#   "EU"    European Union and UK, last Sunday in March to last in October
+#   "AU"    south-eastern Australia, first Sunday in October to first in April
+#   "NZ"    New Zealand, last Sunday in September to first in April
+#   "none"  standard time all year, as in Arizona, Queensland, India and Japan
 # The rule is computed in wisdom.py rather than tabulated, so it does not expire.
 TZ_DST_RULE = "US"
 

@@ -10,7 +10,7 @@ Target runtime per `boot_out.txt`: **Adafruit CircuitPython 10.0.3**, board ID `
 
 ## Development workflow
 
-`code.py` only starts `wisdom.py`, because CircuitPython compiles `code.py` on every wake. `sim/build.py` makes `build/`, a copy of the drive with our modules compiled to `.mpy`; plain `.py` works too, a second or so slower to wake. **A `.py` beats a `.mpy` of the same name**, so never leave both on the board, or it runs the stale one. The working directory mirrors the device's `CIRCUITPY` filesystem, except for `sim/`, `docs/`, `README.md`, `LICENSE`, `THIRD_PARTY.md`, `CLAUDE.md` and `settings.toml.example`, which are host-side only and must never be copied to the board.
+`code.py` only starts `wisdom.py`, because CircuitPython compiles `code.py` on every wake. `sim/build.py` makes `build/`, a copy of the drive with our modules compiled to `.mpy`; plain `.py` works too, a second or so slower to wake. **A `.py` beats a `.mpy` of the same name**, so never leave both on the board, or it runs the stale one. The working directory mirrors the device's `CIRCUITPY` filesystem, except for `sim/`, `docs/`, `README.md`, `LICENSE`, `THIRD_PARTY.md`, `CLAUDE.md`, `.github/` and `settings.toml.example`, which are host-side only and must never be copied to the board.
 
 **Deploy** = copy changed files to the mounted volume:
 
@@ -73,10 +73,10 @@ The RTC always holds **UTC**. `adafruit_ntp.NTP` is constructed with `tz_offset=
 
 Everything user-facing is computed in local time from two settings in `settings.toml`:
 
-- `TZ_OFFSET` — whole hours from UTC in **standard** (winter) time.
-- `TZ_DST_RULE` — `"US"`, or `"none"` to stay on standard time all year.
+- `TZ_OFFSET` — hours from UTC in **standard** (winter) time: an int, or quoted text such as `"5:30"` for part hours, since CircuitPython's `settings.toml` has no floats. `wisdom.py` holds it in seconds as `UTC_OFFSET`.
+- `TZ_DST_RULE` — `"US"`, `"EU"` (and the UK), `"AU"` (its south-eastern states), `"NZ"`, or `"none"` to stay on standard time all year.
 
-`dst_offset()` derives the transitions from the *rule* — 02:00 local standard on the second Sunday in March, to 02:00 local daylight on the first Sunday in November — rather than tabulating dates, so it does not expire. If the law changes, that function is the only place to edit.
+`dst_offset()` derives the transitions from `DST_RULES` — for the US, 02:00 local standard on the second Sunday in March, to 02:00 local daylight on the first Sunday in November — rather than tabulating dates, so it does not expire. The EU changes everywhere at 01:00 UTC, and summer in Australia and New Zealand spans the new year. If a law changes, that table is the only place to edit; a new rule also goes in the `TZ_DST_RULE` options in `settings_tui.py`.
 
 `REFRESH_HOURS` is in **local wall clock time**, so the schedule holds its place across a daylight saving change; the interval spanning a transition is 23 or 25 hours rather than 24. `greetings()` reads local hours and ends in an `else`, so it is total by construction.
 
@@ -142,6 +142,8 @@ changing the sheet, since the restart is what fetches it.
 - Saving needs the microcontroller to own the filesystem, which is the normal
   state; if the host holds write access the console reports the failure rather
   than raising.
+
+GitHub runs every `sim/test_*.py` on each push and pull request (`.github/workflows/tests.yml`).
 
 `sim/test_sync.py` checks the download against a fake network, and
 `sim/test_cards.py` the shuffle, warnings and `Problem`, and

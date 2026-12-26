@@ -86,8 +86,8 @@ print(f"offset vs America/Chicago: {checked} hourly samples 2026-2035, {mismatch
 # --- transition dates derived from the rule --------------------------------
 print("\nderived transitions:")
 for year in range(2026, 2033):
-    starts = mod.nth_weekday(year, 3, 6, 2)
-    ends = mod.nth_weekday(year, 11, 6, 1)
+    starts = mod.sunday_from(year, 3, 8)
+    ends = mod.sunday_from(year, 11, 1)
     # zoneinfo's own view of the same year
     real = []
     stamp = utc_stamp(year, 1, 1)
@@ -198,6 +198,57 @@ while stamp < utc_stamp(2028, 1, 1):
 check("phoenix mismatches", mismatches, 0)
 print(f"  matches America/Phoenix over 2026-2027: {mismatches} mismatches")
 
+# --- the other rules, and offsets of part of an hour ------------------------
+# Every quarter hour near a change, as well as hourly over ten years.
+print("\nother zones, 2026-2035:")
+for name, offset, rule in (
+        ("Europe/London", 0, "EU"), ("Europe/Berlin", 1, "EU"), ("Europe/Helsinki", 2, "EU"),
+        ("Atlantic/Azores", -1, "EU"), ("Australia/Sydney", 10, "AU"),
+        ("Australia/Adelaide", "9:30", "AU"), ("Australia/Darwin", "9:30", "none"),
+        ("Pacific/Auckland", 12, "NZ"),
+        ("America/St_Johns", "-3:30", "US"), ("Asia/Kolkata", "5:30", "none"),
+        ("Asia/Kathmandu", "5:45", "none")):
+    mod = load(offset, rule)
+    zone = ZoneInfo(name)
+    mismatches = 0
+    changes = []
+    prev = None
+    for stamp in range(utc_stamp(2026, 1, 1), utc_stamp(2036, 1, 1), 3600):
+        want = zone_offset(stamp, zone)
+        mismatches += mod.UTC_OFFSET + mod.dst_offset(stamp) != want
+        if prev not in (None, want):
+            changes.append(stamp)
+        prev = want
+    for change in changes:
+        for stamp in range(change - 7200, change + 7200, 900):
+            mismatches += mod.UTC_OFFSET + mod.dst_offset(stamp) != zone_offset(stamp, zone)
+    check(f"{name} changes", len(changes), 0 if rule == "none" else 20)
+    check(f"{name} mismatches", mismatches, 0)
+    print(f"  {name}: {len(changes)} changes, {mismatches} mismatches")
+    # Wakes over the first two changes, or any two days, land on the local hour
+    # by the tz database, on a new date just after each midnight.
+    for start in (changes[:2] or [utc_stamp(2026, 6, 1)]):
+        stamp = start - 86400
+        days = {zone_local(stamp, zone).date()}
+        for _ in range(12):
+            mod.clock.datetime = mod.time.localtime(stamp)
+            stamp += mod.next_wake()
+            local = zone_local(stamp, zone)
+            check(f"{name} wakes on the hour", (local.minute, local.second), (0, 0))
+            if local.date() not in days:
+                check(f"{name} new date at {local}", local.hour <= 1, True)
+                days.add(local.date())
+            else:
+                # The Azores have midnight twice when their clocks go back.
+                check(f"{name} wake at {local}", local.hour in mod.REFRESH_HOURS + (0,), True)
+
+mod = load("5:30", "none")
+mod.clock.datetime = mod.time.localtime(utc_stamp(2026, 6, 1, 10))
+check("status shows the half hour", mod.status_lines()[0][1], "2026-06-01 15:30  (UTC+5:30)")
+mod = load("-3:30", "US")
+mod.clock.datetime = mod.time.localtime(utc_stamp(2026, 6, 1, 10))
+check("status, negative half hour", mod.status_lines()[0][1], "2026-06-01 07:30  (UTC-2:30)")
+
 # --- a positive offset ------------------------------------------------------
 mod = load(1, "none")
 stamp = utc_stamp(2026, 6, 1, 10)
@@ -207,8 +258,8 @@ print(f"\nTZ_OFFSET=1 TZ_DST_RULE=none: 10:00 UTC -> {mod.local_time(stamp).tm_h
 # --- a clock that has never been set -----------------------------------------
 # Starts at 2000-01-01 00:00 UTC, which is 1999 in the Americas. An exception
 # here would leave the board awake with no alarm set.
-for offset in range(-12, 15):
-    mod = load(offset, "US")
+for offset, rule in [(offset, rule) for offset in range(-12, 15) for rule in ("US", "EU", "AU", "NZ")]:
+    mod = load(offset, rule)
     for hour in (0, 13):
         mod.clock.datetime = mod.time.localtime(utc_stamp(2000, 1, 1, hour))
         try:

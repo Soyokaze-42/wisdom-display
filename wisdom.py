@@ -78,20 +78,29 @@ def _setting(key):
         The parsed value, or the setting's default if unset or unusable.
     """
     spec = _SPECS[key]
-    raw = os.getenv(key)
-    if raw is None:
-        return spec.default
+    raw = None
     try:
-        return spec.parse(str(raw))
-    except ValueError as error:
+        raw = os.getenv(key) # may itself refuse a bare 5:30 or 5.5
+        return spec.default if raw is None else spec.parse(str(raw))
+    except (ValueError, RuntimeError) as error:
         print(f"settings.toml: ignoring {key}={raw!r} ({error})")
         return spec.default
 
 
-# TZ_OFFSET is whole hours from UTC in standard (winter) time; -6 is US
-# Central. TZ_DST_RULE is "US", or "none" to stay on standard time all year.
-TZ_OFFSET = _setting("TZ_OFFSET")
+# TZ_OFFSET is hours from UTC in standard (winter) time, such as -6 or "5:30".
+# TZ_DST_RULE is a key of DST_RULES, or "none" to stay on standard time all year.
+UTC_OFFSET = settings_tui.parse_offset(str(_setting("TZ_OFFSET"))) * 60 # seconds
 TZ_DST_RULE = _setting("TZ_DST_RULE")
+
+# When daylight saving starts and ends: whether the hours are UTC rather than
+# local standard time, then (month, first day the Sunday can fall on, hour) for
+# each. If a law changes, this is the only place to edit.
+DST_RULES = {
+    "US": (False, (3, 8, 2), (11, 1, 1)),
+    "EU": (True, (3, 25, 1), (10, 25, 1)),
+    "AU": (False, (10, 1, 2), (4, 1, 2)),
+    "NZ": (False, (9, 24, 2), (4, 1, 2)),
+}
 
 # parse() has already sorted these and checked every one is an hour of the day.
 REFRESH_HOURS = tuple(int(hour) for hour in _setting("REFRESH_HOURS").split(",")) # local wall clock
@@ -1237,30 +1246,20 @@ def utc_now():
     now = clock.datetime
     return time.mktime(now) + (86400 if now.tm_year <= 2000 else 0)
 
-def nth_weekday(year, month, weekday, n):
-    """Find the day of the month of the nth given weekday.
+def sunday_from(year, month, day):
+    """Find the day of the month of the first Sunday on or after day.
 
-    Args:
-        year: Four digit year.
-        month: Month, 1 to 12.
-        weekday: Day of the week, Monday=0.
-        n: Which occurrence, counting from 1.
-
-    Returns:
-        The day of the month. nth_weekday(2026, 3, 6, 2) is the second Sunday
-        in March 2026.
+    From 1 that is the first Sunday, from 8 the second, and from 25 the last
+    of a month with 31 days, or from 24 with 30.
     """
-    first = time.mktime((year, month, 1, 0, 0, 0, 0, -1, -1))
-    return 1 + (weekday - time.localtime(first).tm_wday) % 7 + (n - 1) * 7
+    start = time.mktime((year, month, day, 0, 0, 0, 0, -1, -1))
+    return day + (6 - time.localtime(start).tm_wday) % 7
 
 def dst_offset(utc):
     """Find the daylight saving adjustment at a UTC timestamp.
 
-    Derived from the rule rather than a table of dates, so it does not expire;
-    if the law changes, this function is the only place to edit. US daylight
-    saving runs from 02:00 local standard on the second Sunday in March to
-    02:00 local daylight on the first Sunday in November, which is 01:00
-    standard, so comparing in standard time keeps both ends on one scale.
+    Derived from DST_RULES rather than a table of dates, so it does not expire.
+    Both ends of a rule are on one clock that daylight saving does not move.
 
     Args:
         utc: Seconds since the epoch, UTC.
@@ -1268,13 +1267,19 @@ def dst_offset(utc):
     Returns:
         Seconds to add, 3600 or 0.
     """
-    if TZ_DST_RULE != "US":
+    if TZ_DST_RULE not in DST_RULES:
         return 0
-    standard = time.localtime(utc + TZ_OFFSET * 3600)
-    year = standard.tm_year
-    starts = time.mktime((year, 3, nth_weekday(year, 3, 6, 2), 2, 0, 0, 0, -1, -1))
-    ends = time.mktime((year, 11, nth_weekday(year, 11, 6, 1), 1, 0, 0, 0, -1, -1))
-    return 3600 if starts <= time.mktime(standard) < ends else 0
+    in_utc, begins, finishes = DST_RULES[TZ_DST_RULE]
+    now = utc if in_utc else utc + UTC_OFFSET
+    year = time.localtime(now).tm_year
+    starts, ends = [
+        time.mktime((year, month, sunday_from(year, month, day), hour, 0, 0, 0, -1, -1))
+        for month, day, hour in (begins, finishes)]
+    if starts < ends:
+        summer = starts <= now < ends
+    else: # south of the equator it runs over the new year
+        summer = now >= starts or now < ends
+    return 3600 if summer else 0
 
 def local_time(utc=None):
     """Convert a UTC timestamp to the local wall clock.
@@ -1287,7 +1292,7 @@ def local_time(utc=None):
     """
     if utc is None:
         utc = utc_now()
-    return time.localtime(utc + TZ_OFFSET * 3600 + dst_offset(utc))
+    return time.localtime(utc + UTC_OFFSET + dst_offset(utc))
 
 def local_to_utc(local):
     """Turn a local wall clock timestamp back into UTC.
@@ -1295,7 +1300,8 @@ def local_to_utc(local):
     The offset is read at the target instant, not the current one, or a refresh
     scheduled across a transition lands an hour out. Standard time comes off
     first, which is close enough for dst_offset to answer for the right side of
-    the boundary.
+    the boundary. A time the clocks skip in spring is read as the hour after,
+    so midnight still falls on the new day where they change at midnight.
 
     Args:
         local: Seconds since the epoch, read as a local wall clock.
@@ -1303,8 +1309,8 @@ def local_to_utc(local):
     Returns:
         The same instant in UTC.
     """
-    utc = local - TZ_OFFSET * 3600
-    return utc - dst_offset(utc)
+    utc = local - UTC_OFFSET
+    return utc - dst_offset(utc - dst_offset(utc))
 
 def status_lines():
     """Gather live board information for the settings console.
@@ -1314,9 +1320,10 @@ def status_lines():
     """
     now = utc_now()
     local = local_time(now)
-    offset = TZ_OFFSET + dst_offset(now) // 3600
-    when = "%04d-%02d-%02d %02d:%02d  (UTC%+d)" % (
-        local.tm_year, local.tm_mon, local.tm_mday, local.tm_hour, local.tm_min, offset)
+    offset = (UTC_OFFSET + dst_offset(now)) // 60
+    when = "%04d-%02d-%02d %02d:%02d  (UTC%s%s)" % (
+        local.tm_year, local.tm_mon, local.tm_mday, local.tm_hour, local.tm_min,
+        "" if offset < 0 else "+", settings_tui.format_offset(offset))
 
     age = sync_age()
     if age is None:

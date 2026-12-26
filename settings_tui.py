@@ -35,6 +35,38 @@ def _pad(text, width):
     return text + " " * (width - len(text))
 
 
+def parse_offset(text):
+    """Read an offset from UTC such as "-6", "5:30" or "5.75".
+
+    Args:
+        text: Hours, with any part of an hour as minutes or a decimal.
+
+    Returns:
+        The offset in minutes.
+
+    Raises:
+        ValueError: The text is unusable; the message is shown to the user.
+    """
+    text = text.strip()
+    body = text[1:] if text[:1] in ("+", "-") else text
+    hours, colon, rest = body.partition(":")
+    try:
+        if not body[:1].isdigit() or colon and not (rest.isdigit() and len(rest) == 2):
+            raise ValueError
+        minutes = int(hours) * 60 + int(rest) if colon else round(float(body) * 60)
+    except (ValueError, OverflowError):
+        raise ValueError("hours please, as in -6 or 5:30")
+    if colon and int(rest) >= 60 or minutes % 15:
+        raise ValueError("part hours must be :15, :30 or :45")
+    return -minutes if text[0] == "-" else minutes
+
+
+def format_offset(minutes):
+    """Write an offset in minutes the short way, as in "-6" or "5:30"."""
+    text = ("-" if minutes < 0 else "") + str(abs(minutes) // 60)
+    return text + (":%02d" % (abs(minutes) % 60) if minutes % 60 else "")
+
+
 def parse_hours(text):
     """Read a stretch of the day such as "17-21", which may cross midnight.
 
@@ -105,11 +137,11 @@ class Setting:
     Attributes:
         key: The settings.toml key.
         label: Name shown on the list.
-        kind: One of "text", "secret", "int" or "choice".
+        kind: One of "text", "secret", "offset" or "choice".
         default: Value used when the key is absent or unusable.
         options: Permitted values, for "choice".
-        low: Smallest permitted value, for "int".
-        high: Largest permitted value, for "int".
+        low: Smallest permitted value in hours, for "offset".
+        high: Largest permitted value in hours, for "offset".
         note: One line of help shown under the list.
     """
 
@@ -147,7 +179,8 @@ class Setting:
             raw: What the user typed.
 
         Returns:
-            The value to store: an int for "int", one of options for "choice",
+            The value to store: for "offset" an int, or text such as "5:30" if
+            it is not whole hours, one of options for "choice",
             a sorted comma separated string for REFRESH_HOURS, the bare id for
             SHEET_ID, tidied "tab:weight" pairs for SHEETS, else the text.
 
@@ -155,16 +188,14 @@ class Setting:
             ValueError: The text is unusable; the message is shown to the user.
         """
         raw = raw.strip()
-        if self.kind == "int":
-            try:
-                number = int(raw)
-            except ValueError:
-                raise ValueError("whole number please")
-            if self.low is not None and number < self.low:
+        if self.kind == "offset":
+            minutes = parse_offset(raw)
+            if self.low is not None and minutes < self.low * 60:
                 raise ValueError("must be at least " + str(self.low))
-            if self.high is not None and number > self.high:
+            if self.high is not None and minutes > self.high * 60:
                 raise ValueError("must be at most " + str(self.high))
-            return number
+            # settings.toml has no fractions here, so those are kept as text.
+            return format_offset(minutes) if minutes % 60 else minutes // 60
         if self.kind == "choice":
             for option in self.options:
                 if raw.lower() == option.lower():
@@ -206,10 +237,10 @@ SETTINGS = (
     Setting("CIRCUITPY_WIFI_SSID", "Wi-Fi network", "text", "",
             note="the network the board syncs the sheet over"),
     Setting("CIRCUITPY_WIFI_PASSWORD", "Wi-Fi password", "secret", ""),
-    Setting("TZ_OFFSET", "UTC offset, standard time", "int", -6, low=-12, high=14,
-            note="whole hours in winter time; -6 is US Central"),
-    Setting("TZ_DST_RULE", "Daylight saving", "choice", "US", options=("US", "none"),
-            note="US rule, or none to stay on standard time all year"),
+    Setting("TZ_OFFSET", "UTC offset, standard time", "offset", -6, low=-12, high=14,
+            note="hours in winter time; -6 is US Central, 5:30 India"),
+    Setting("TZ_DST_RULE", "Daylight saving", "choice", "US", options=("US", "EU", "AU", "NZ", "none"),
+            note="EU includes the UK; none is standard time all year"),
     Setting("SHEETS", "Tabs and weights", "text",
             "Wisdom Passages:99, Secret Messages:1",
             note="tab:weight, tab:weight@17-21; 0 is off, hours are optional"),

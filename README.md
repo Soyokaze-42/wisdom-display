@@ -37,7 +37,7 @@ This is what comes in the TRMNL 7.5" DIY kit. Other boards will need the pins in
    in `SHEET_ID`. Anyone with the link can read every tab, so keep private things
    out of it. A tab's headings choose its [template](docs/templates.md).
 4. Copy everything to the `CIRCUITPY` drive except `sim`, `docs`, `README.md`,
-   `LICENSE`, `THIRD_PARTY.md`, `CLAUDE.md` and `settings.toml.example`. Copy `boot.py` last.
+   `LICENSE`, `THIRD_PARTY.md`, `CLAUDE.md`, `.github` and `settings.toml.example`. Copy `boot.py` last.
 
 To wake about a second faster, compile the program first and copy what is in
 `build` instead: `sim/build.py` says how.
@@ -49,7 +49,8 @@ again. The first download takes about four minutes for 900 rows.
 ## Development
 
 `sim/` draws the cards on a computer and holds the tests. See
-[its README](sim/README.md). `CLAUDE.md` describes how it all works.
+[its README](sim/README.md). GitHub runs the tests on every push and pull request.
+`CLAUDE.md` describes how it all works.
 
 ## Licence
 

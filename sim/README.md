@@ -97,8 +97,8 @@ inside the border in every font, and that `docs/templates.md` covers them all.
 ```
 
 Checks `dst_offset()` against Python's `zoneinfo` hour by hour across ten
-years, confirms the derived transition dates, and walks the refresh schedule
-through both transitions to confirm the sleeps come out at 23 and 25 hours.
+years for each daylight saving rule and several part-hour zones, confirms the
+derived US transition dates, and walks the refresh schedule through both transitions to confirm the sleeps come out at 23 and 25 hours.
 Run it after touching anything in the time functions.
 
 Note that `preview.py` replaces `time.localtime` and `time.mktime` with UTC

@@ -126,17 +126,36 @@ check("comment preserved",
 check("unmanaged key preserved", 'SOME_OTHER_KEY = "left alone"' in settings_text(), True)
 check("new keys appended", 'SHEETS = "Wisdom Passages:99, Secret Messages:1"' in settings_text(), True)
 
+# --- offsets of part of an hour -------------------------------------------------
+reset()
+console = FakeConsole(["down", "down", ENTER, "\x7f", "\x7f"] + list("5:30") + [ENTER, "s", "q"])
+settings_tui.run(PATH, status=None, console=console)
+check("half hour written as text", 'TZ_OFFSET = "5:30"' in settings_text(), True)
+check("half hour read back", settings_tui.read_settings(PATH)["TZ_OFFSET"], "5:30")
+
+OFFSET = [s for s in settings_tui.SETTINGS if s.key == "TZ_OFFSET"][0]
+for raw, want in (("-6", -6), ("+1", 1), ("0", 0), ("5.5", "5:30"), ("+5:45", "5:45"),
+                  ("-3:30", "-3:30"), ("-0:30", "-0:30"), ("9:00", 9), ("14", 14), ("-12", -12)):
+    check("offset " + raw, OFFSET.parse(raw), want)
+    check("offset " + raw + " again", OFFSET.parse(str(want)), want)
+for raw in ("", "-", "abc", "--5", "5:", ":30", "5:3", "5:-30", "5:60", "5:20", "5.4",
+            "14:15", "-12:30", "inf", "nan", "1e999"):
+    try:
+        check("offset refused " + repr(raw), OFFSET.parse(raw), "an error")
+    except ValueError:
+        checks.append("offset refused " + repr(raw))
+
 # --- a choice cycles with left/right -----------------------------------------
 reset()
 console = FakeConsole(["down", "down", "down", ENTER, "right", ENTER, "s", "q"])
 settings_tui.run(PATH, status=None, console=console)
-check("choice cycled to none", settings_tui.read_settings(PATH)["TZ_DST_RULE"], "none")
+check("choice cycled to EU", settings_tui.read_settings(PATH)["TZ_DST_RULE"], "EU")
 
 # --- validation rejects nonsense and keeps the old value ---------------------
 reset()
 console = FakeConsole(["down", "down", ENTER] + list("abc") + [ENTER, "esc", "q"])
 console_out = settings_tui.run(PATH, status=None, console=console)
-check("rejects non numeric", "whole number please" in console.screen(), True)
+check("rejects non numeric", "hours please" in console.screen(), True)
 check("bad edit left the value alone", settings_tui.read_settings(PATH)["TZ_OFFSET"], -6)
 
 reset()
